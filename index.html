@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>行政排班自動生成器</title>
+  
+  <!-- 引入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- 引入 Vue 3 -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  
+  <!-- 引入 FontAwesome 圖示 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <style>
+    /* 進入動畫設定 */
+    @keyframes slideFadeIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-slide-fade {
+      animation: slideFadeIn 0.5s ease-out forwards;
+    }
+    
+    /* 隱藏數字輸入框的預設箭頭 */
+    input[type=number]::-webkit-inner-spin-button, 
+    input[type=number]::-webkit-outer-spin-button { 
+      -webkit-appearance: none; 
+      margin: 0; 
+    }
+  </style>
+</head>
+<body class="bg-gray-100 font-sans text-gray-800">
+
+  <!-- Vue 應用程式掛載點 -->
+  <div id="app" class="min-h-screen relative pb-20">
+    
+    <!-- App Bar -->
+    <header class="bg-indigo-600 text-white shadow-md sticky top-0 z-20">
+      <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <i class="fa-solid fa-calendar-days text-xl"></i>
+          <h1 class="text-xl font-medium tracking-wide">行政排班自動生成系統</h1>
+        </div>
+        <div class="text-sm font-light text-indigo-100 hidden sm:block">
+          AI 顧問 TONY 老師專屬工具
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 py-8">
+      
+      <!-- Tabs -->
+      <div class="flex border-b border-gray-300 mb-6">
+        <button
+          @click="activeTab = 'settings'"
+          :class="['flex items-center gap-2 px-6 py-3 font-medium text-sm uppercase transition-colors relative', activeTab === 'settings' ? 'text-indigo-600' : 'text-gray-500 hover:bg-gray-200']"
+        >
+          <i class="fa-solid fa-gear"></i> 規則設定
+          <div v-if="activeTab === 'settings'" class="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600"></div>
+        </button>
+        <button
+          @click="activeTab = 'schedule'"
+          :class="['flex items-center gap-2 px-6 py-3 font-medium text-sm uppercase transition-colors relative', activeTab === 'schedule' ? 'text-indigo-600' : 'text-gray-500 hover:bg-gray-200']"
+        >
+          <i class="fa-solid fa-calendar-days"></i> 排班結果
+          <div v-if="activeTab === 'schedule'" class="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600"></div>
+        </button>
+      </div>
+
+      <!-- Tab Content: Settings -->
+      <div v-if="activeTab === 'settings'" class="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-slide-fade">
+        
+        <!-- Column 1: Employees -->
+        <div class="bg-white rounded-xl shadow-md overflow-hidden flex flex-col h-[500px]">
+          <div class="p-4 bg-indigo-50 border-b border-indigo-100 flex items-center gap-2">
+            <i class="fa-solid fa-users text-indigo-600 text-lg"></i>
+            <h2 class="text-lg font-medium text-indigo-900">員工名單 ({{ employees.length }})</h2>
+          </div>
+          <div class="p-4 flex-1 overflow-y-auto">
+            <div class="flex gap-2 mb-4">
+              <div class="flex flex-col flex-1">
+                <input
+                  type="text"
+                  v-model="newEmpName"
+                  @keyup.enter="handleAddEmployee"
+                  placeholder="輸入員工姓名..."
+                  class="border-b-2 border-gray-300 bg-gray-50/50 px-2 py-1.5 text-gray-800 focus:border-indigo-600 focus:bg-gray-50 outline-none transition-colors w-full"
+                />
+              </div>
+              <button 
+                @click="handleAddEmployee" 
+                class="flex items-center justify-center gap-2 px-4 py-2 rounded font-medium tracking-wide uppercase transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 bg-indigo-600 text-white hover:bg-indigo-700 shadow-md hover:shadow-lg focus:ring-indigo-500"
+              >
+                <i class="fa-solid fa-plus"></i> 新增
+              </button>
+            </div>
+            <ul class="space-y-2">
+              <li v-for="emp in employees" :key="emp.id" class="flex justify-between items-center p-3 bg-white border border-gray-100 shadow-sm rounded-lg group hover:shadow transition-shadow">
+                <span class="font-medium text-gray-700">{{ emp.name }}</span>
+                <button @click="handleRemoveEmployee(emp.id)" class="text-gray-400 hover:text-red-500 transition-colors p-1 opacity-0 group-hover:opacity-100 focus:opacity-100">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Column 2 & 3: Rules & Shifts -->
+        <div class="lg:col-span-2 space-y-6">
+          
+          <div class="bg-white rounded-xl shadow-md overflow-hidden">
+            <div class="p-4 bg-indigo-50 border-b border-indigo-100 flex items-center gap-2">
+              <i class="fa-solid fa-gear text-indigo-600 text-lg"></i>
+              <h2 class="text-lg font-medium text-indigo-900">排班規則約束</h2>
+            </div>
+            <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
+              <div>
+                <h3 class="text-sm font-medium text-gray-500 uppercase tracking-wider mb-4">基礎設定</h3>
+                
+                <div class="flex flex-col mb-4">
+                  <label class="text-xs font-medium text-gray-500 mb-1">排班天數 (模擬月/週)</label>
+                  <input
+                    type="number"
+                    v-model.number="monthDays"
+                    class="border-b-2 border-gray-300 bg-gray-50/50 px-2 py-1.5 text-gray-800 focus:border-indigo-600 focus:bg-gray-50 outline-none transition-colors"
+                  />
+                </div>
+
+                <div class="flex flex-col mb-2">
+                  <label class="text-xs font-medium text-gray-500 mb-1">最多連續上班天數</label>
+                  <input
+                    type="number"
+                    v-model.number="rules.maxConsecutiveDays"
+                    class="border-b-2 border-gray-300 bg-gray-50/50 px-2 py-1.5 text-gray-800 focus:border-indigo-600 focus:bg-gray-50 outline-none transition-colors"
+                  />
+                </div>
+                <p class="text-xs text-gray-400 mt-2 flex items-center gap-1">
+                  <i class="fa-solid fa-circle-exclamation"></i> 超過此天數系統將強制安排休假。
+                </p>
+              </div>
+              
+              <div>
+                <h3 class="text-sm font-medium text-gray-500 uppercase tracking-wider mb-4">每日各班別人數需求</h3>
+                <div class="space-y-4">
+                  <div v-for="shift in activeShiftTypes" :key="shift.id" class="flex items-center justify-between bg-gray-50 p-3 rounded border border-gray-200">
+                    <div class="flex items-center gap-2">
+                      <span :class="['w-3 h-3 rounded-full', shift.color.split(' ')[0]]"></span>
+                      <span class="text-sm font-medium text-gray-700">{{ shift.name }}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <input 
+                        type="number" 
+                        min="0"
+                        v-model.number="rules.requirements[shift.id]"
+                        class="w-16 text-center border-b-2 border-gray-300 bg-transparent focus:border-indigo-600 outline-none"
+                      />
+                      <span class="text-sm text-gray-500">人</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Informational Card -->
+          <div class="bg-gradient-to-br from-indigo-50 to-blue-50 border border-indigo-100 rounded-xl shadow-md overflow-hidden">
+            <div class="p-6 flex items-start gap-4">
+              <div class="bg-indigo-100 p-3 rounded-full text-indigo-600 flex-shrink-0">
+                <i class="fa-solid fa-circle-check text-xl"></i>
+              </div>
+              <div>
+                <h3 class="text-lg font-medium text-indigo-900 mb-1">系統已準備就緒</h3>
+                <p class="text-gray-600 text-sm leading-relaxed mb-4">
+                  目前共有 <strong>{{ employees.length }}</strong> 位員工參與排班。每日需 <strong>{{ totalRequiredStaff }}</strong> 人力。
+                  <br/>請點擊右下角懸浮按鈕或下方按鈕一鍵生成 {{ monthDays }} 天的排班表。
+                </p>
+                <button 
+                  @click="generateSchedule" 
+                  class="flex items-center justify-center gap-2 px-4 py-2 rounded font-medium tracking-wide uppercase transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 bg-indigo-600 text-white hover:bg-indigo-700 shadow-md hover:shadow-lg focus:ring-indigo-500"
+                >
+                  <i v-if="isGenerating" class="fa-solid fa-circle-notch fa-spin"></i>
+                  <i v-else class="fa-solid fa-play"></i>
+                  {{ isGenerating ? '運算中...' : '一鍵自動生成排班' }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Tab Content: Schedule Result -->
+      <div v-if="activeTab === 'schedule'" class="animate-slide-fade">
+        <div v-if="schedule.length === 0" class="text-center py-20 bg-white rounded-xl shadow-md border border-gray-100">
+          <i class="fa-solid fa-calendar-days text-6xl text-gray-300 mx-auto mb-4 block"></i>
+          <h2 class="text-xl font-medium text-gray-600 mb-2">尚未生成排班表</h2>
+          <p class="text-gray-400 mb-6">請至「規則設定」確認條件後點擊生成。</p>
+          <button 
+            @click="activeTab = 'settings'" 
+            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded font-medium tracking-wide uppercase transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 border-2 border-indigo-600 text-indigo-600 hover:bg-indigo-50 focus:ring-indigo-500"
+          >
+            前往設定
+          </button>
+        </div>
+        
+        <div v-else class="bg-white rounded-xl shadow-md overflow-x-auto relative z-0">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-indigo-50 border-b border-indigo-100">
+                <th class="p-4 font-medium text-indigo-900 w-24 whitespace-nowrap sticky left-0 bg-indigo-50 z-10 shadow-[1px_0_0_0_#e0e7ff]">日期</th>
+                <th v-for="shift in activeShiftTypes" :key="'th-'+shift.id" class="p-4 font-medium text-indigo-900 min-w-[150px]">
+                  {{ shift.short }}班 <span class="text-xs font-normal text-indigo-600 ml-1">({{ rules.requirements[shift.id] }}人)</span>
+                </th>
+                <th class="p-4 font-medium text-gray-500 min-w-[200px]">當日休假</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <tr v-for="(day, idx) in schedule" :key="idx" class="hover:bg-gray-50 transition-colors group">
+                <td class="p-4 font-medium text-gray-700 sticky left-0 bg-white group-hover:bg-gray-50 z-10 shadow-[1px_0_0_0_#f3f4f6]">
+                  第 {{ day.date }} 天
+                </td>
+                <td v-for="shift in activeShiftTypes" :key="'td-'+shift.id" class="p-4">
+                  <div class="flex flex-wrap gap-2">
+                    <span 
+                      v-for="(emp, i) in day.shifts[shift.id]" 
+                      :key="i" 
+                      :class="['inline-flex items-center px-2.5 py-1 rounded-md text-sm border', emp.id === 'error' ? 'bg-red-50 text-red-600 border-red-200' : shift.color]"
+                    >
+                      {{ emp.name }}
+                    </span>
+                  </div>
+                </td>
+                <td class="p-4">
+                   <div class="flex flex-wrap gap-1">
+                      <span v-for="(emp, i) in day.shifts.off" :key="'off-'+i" class="text-sm text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                        {{ emp.name }}
+                      </span>
+                    </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <!-- Material Floating Action Button (FAB) for Generation -->
+    <button 
+      v-if="activeTab === 'settings'"
+      @click="generateSchedule"
+      class="fixed bottom-8 right-8 bg-pink-500 text-white p-4 w-14 h-14 rounded-full shadow-lg hover:shadow-xl hover:bg-pink-600 focus:ring-pink-500 flex items-center justify-center transition-all duration-300 z-50 hover:scale-110"
+    >
+      <i v-if="isGenerating" class="fa-solid fa-circle-notch fa-spin text-xl"></i>
+      <i v-else class="fa-solid fa-play text-xl ml-1"></i>
+    </button>
+
+  </div>
+
+  <!-- 系統核心邏輯 -->
+  <script>
+    const { createApp, ref, reactive, computed } = Vue;
+
+    createApp({
+      setup() {
+        // 狀態管理
+        const activeTab = ref('settings');
+        
+        const employees = ref([
+          { id: 1, name: '張心瑜' }, { id: 2, name: '陳建志' }, 
+          { id: 3, name: '林雅婷' }, { id: 4, name: '王威宇' },
+          { id: 5, name: '李俊宏' }, { id: 6, name: '黃怡君' }
+        ]);
+        const newEmpName = ref('');
+
+        const shiftTypes = ref([
+          { id: 'morning', name: '早班 (08:00-16:00)', short: '早', color: 'bg-blue-100 text-blue-800 border-blue-200' },
+          { id: 'afternoon', name: '中班 (16:00-24:00)', short: '中', color: 'bg-orange-100 text-orange-800 border-orange-200' },
+          { id: 'night', name: '晚班 (24:00-08:00)', short: '晚', color: 'bg-purple-100 text-purple-800 border-purple-200' },
+          { id: 'off', name: '休假', short: '休', color: 'bg-gray-100 text-gray-500 border-gray-200' }
+        ]);
+
+        const rules = reactive({
+          maxConsecutiveDays: 5,
+          requirements: { morning: 2, afternoon: 2, night: 1 }
+        });
+
+        const schedule = ref([]);
+        const isGenerating = ref(false);
+        const monthDays = ref(30);
+
+        // 計算屬性
+        const activeShiftTypes = computed(() => shiftTypes.value.filter(s => s.id !== 'off'));
+        const totalRequiredStaff = computed(() => {
+          return (rules.requirements.morning || 0) + 
+                 (rules.requirements.afternoon || 0) + 
+                 (rules.requirements.night || 0);
+        });
+
+        // 邏輯函式
+        const handleAddEmployee = () => {
+          if (newEmpName.value.trim()) {
+            employees.value.push({ id: Date.now(), name: newEmpName.value.trim() });
+            newEmpName.value = '';
+          }
+        };
+
+        const handleRemoveEmployee = (id) => {
+          employees.value = employees.value.filter(emp => emp.id !== id);
+        };
+
+        // 核心排班演算法 (貪婪演算法)
+        const generateSchedule = () => {
+          isGenerating.value = true;
+          
+          setTimeout(() => {
+            const newSchedule = [];
+            const consecutiveDays = {}; 
+            employees.value.forEach(emp => consecutiveDays[emp.id] = 0);
+
+            for (let day = 1; day <= monthDays.value; day++) {
+              const daySchedule = { date: day, shifts: { morning: [], afternoon: [], night: [], off: [] } };
+              let availablePool = [...employees.value];
+              
+              // 隨機打亂名單以確保公平性
+              availablePool.sort(() => Math.random() - 0.5);
+
+              // 優先安排最難找人的班別：晚班 -> 中班 -> 早班
+              const shiftOrder = ['night', 'afternoon', 'morning'];
+              
+              shiftOrder.forEach(shiftId => {
+                const needed = rules.requirements[shiftId] || 0;
+                for (let i = 0; i < needed; i++) {
+                  // 尋找符合連續上班天數規則的員工
+                  const validEmpIndex = availablePool.findIndex(emp => consecutiveDays[emp.id] < rules.maxConsecutiveDays);
+                  
+                  if (validEmpIndex !== -1) {
+                    const selectedEmp = availablePool.splice(validEmpIndex, 1)[0];
+                    daySchedule.shifts[shiftId].push(selectedEmp);
+                    consecutiveDays[selectedEmp.id]++;
+                  } else {
+                    // 防呆/錯誤處理：如果找不到人，標記為人力不足
+                    daySchedule.shifts[shiftId].push({ id: 'error', name: '人力不足' });
+                  }
+                }
+              });
+
+              // 剩下沒排到班的人就是休假，並將連續上班天數歸零
+              availablePool.forEach(emp => {
+                daySchedule.shifts.off.push(emp);
+                consecutiveDays[emp.id] = 0; 
+              });
+
+              newSchedule.push(daySchedule);
+            }
+
+            schedule.value = newSchedule;
+            isGenerating.value = false;
+            activeTab.value = 'schedule';
+          }, 600); // 模擬運算時間提升 UX
+        };
+
+        return {
+          activeTab,
+          employees,
+          newEmpName,
+          shiftTypes,
+          activeShiftTypes,
+          rules,
+          schedule,
+          isGenerating,
+          monthDays,
+          totalRequiredStaff,
+          handleAddEmployee,
+          handleRemoveEmployee,
+          generateSchedule
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
